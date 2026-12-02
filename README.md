@@ -10,7 +10,7 @@
 
 **Respuestas automáticas inteligentes para WhatsApp y WhatsApp Business impulsadas por la IA de Chattree, tu nota `systempromt`, memoria conversacional por contacto y tarjetas visuales nativas en Flutter.**
 
-[![Versión](https://img.shields.io/badge/version-3.2.0-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases)
+[![Versión](https://img.shields.io/badge/version-3.3.0-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases)
 [![Chattree Plugin](https://img.shields.io/badge/Chattree-Plugin%20WASM-0F172A?style=for-the-badge&logo=webassembly&logoColor=25D366)](https://chattree.chat)
 [![Android](https://img.shields.io/badge/Android-RemoteInput-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#cómo-funciona)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-blue?style=for-the-badge)](LICENSE)
@@ -49,7 +49,7 @@
 4. Concede el permiso de **Acceso a Notificaciones** cuando Chattree te lo solicite.
 
 ### Opción 2: Instalación manual (`.chattree-plugin`)
-1. Descarga el archivo `com.autoreply.whatsapp-v3.2.0.chattree-plugin` desde la sección de [Releases](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases/latest).
+1. Descarga el archivo `com.autoreply.whatsapp-v3.3.0.chattree-plugin` desde la sección de [Releases](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases/latest).
 2. En **Chattree**, ve a **Plugins → Importar plugin** y selecciona el archivo descargado.
 
 ---
@@ -141,12 +141,11 @@ npm run package
 
 ---
 
-## 📝 Changelog Reciente (`v3.2.0`)
+## 📝 Changelog Reciente (`v3.3.0`)
 
-- 🎨 **Nuevo diseño del Panel Flutter (`/autoreply`):** `Respuestas enviadas` en fila superior y el resto de campos (`Modo de respuesta`, `Horario de envío`, `Mensaje predeterminado`, `Modelo de IA`, `Último contacto`, `Última respuesta`, `Último estado`) con **título arriba e información debajo**.
-- 🔀 **Doble modo configurable:** elige entre **Responder con IA** o **Mensaje predeterminado** personalizado (`/autoreply mode ai`, `/autoreply mode preset`, `/autoreply msg ...`).
-- ⏰ **Horarios configurables:** envía respuestas **siempre (24/7)** o solo dentro de un rango horario configurable (`/autoreply horario 10:00 12:00`, `/autoreply horario 10am 12pm`, `/autoreply horario siempre`).
-- ⚙️ **Panel `/autoreply config`:** tarjeta interactiva dedicada para ajustar modos y horarios con un toque.
+- 🌍 **Soporte automático en 3 idiomas (ES / EN / FR):** todas las tarjetas Flutter, badges, botones, diagnósticos y mensajes de respuesta predeterminados se adaptan automáticamente al idioma seleccionado en la app de Chattree.
+- 🗣️ **Control en lenguaje natural con IA:** además de los comandos directos y botones rápidos, ahora puedes escribir cualquier frase natural después de `/autoreply` (por ejemplo: `/autoreply responde de 9am a 6pm diciendo estoy en reunión`, `/autoreply switch to AI mode always on`, `/autoreply mets en pause`).
+- ⏰ **Nuevos presets de horarios en `/autoreply config`:** **Siempre (24/7)**, **Oficina (9am - 6pm)** y **Noche (8pm - 8am)**.
 
 ---
 
