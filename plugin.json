@@ -4,7 +4,7 @@
   "id": "com.autoreply.whatsapp",
   "version": "3.3.1",
   "name": "WhatsApp Auto-Responder",
-  "description": "Responde automáticamente mensajes de WhatsApp con IA (nota 'systempromt') o mensaje predeterminado, horarios configurables, comandos en lenguaje natural, soporte en 3 idiomas (ES/EN/FR) y tarjetas visuales en Flutter.",
+  "description": "Automatically reply to WhatsApp messages with AI ('systempromt' note) or a preset message, featuring configurable schedules, natural language commands, 3-language support (EN/ES/FR), and visual Flutter cards.",
   "author": "Chattree Developer",
   "authorEmail": "poncee.ee088@gmail.com",
   "homepageUrl": "https://github.com/Ponce5/chattree-whatsapp-auto-responder",
@@ -42,7 +42,7 @@
     "quick-reply",
     "automation"
   ],
-  "changelog": "3.3.1: Ajuste de longitud de badges de estado en la tarjeta Flutter (Notificaciones, Nota systempromt y Estado) para evitar que el texto se corte al límite de 30 caracteres en los 3 idiomas (ES/EN/FR).",
+  "changelog": "3.3.1: Adjusted status badge lengths on the Flutter card (Notifications, systempromt note, and Status) to prevent text truncation at the 30-character limit across all 3 languages (EN/ES/FR).",
   "runtime": "wasm",
   "entrypoint": "autoreply",
   "wasmPath": "plugin.wasm",
@@ -56,7 +56,7 @@
       "id": "com.autoreply.whatsapp.control",
       "command": "autoreply",
       "displayName": "WhatsApp Auto Responder",
-      "description": "Auto-responde mensajes de WhatsApp con IA o mensaje predeterminado, horarios configurables, memoria por contacto y panel Flutter. Usa /autoreply o /autoreply config.",
+      "description": "Auto-reply to WhatsApp messages with AI or a preset message, configurable schedules, per-contact memory, and a Flutter dashboard. Use /autoreply or /autoreply config.",
       "capabilities": [
         "notifications.read",
         "notifications.reply",
