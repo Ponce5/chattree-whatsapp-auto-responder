@@ -7,7 +7,7 @@
     "asbuild:debug": "asc src/index.ts --target debug",
     "asbuild:release": "asc src/index.ts --target release",
     "asbuild": "npm run asbuild:release",
-    "build": "npx chattree build",
+    "build": "npm run asbuild && npx chattree build",
     "package": "npx chattree package"
   },
   "devDependencies": {

@@ -446,12 +446,16 @@ class RemindersApi {
 }
 
 class ContextApi {
+  read(): string {
+    return Chattree.callHost("chattree.context", "read", "{}");
+  }
+
   getCurrentMessage(): string {
-    return Chattree.callHost("chattree.context", "get_current_message", "{}");
+    return Chattree.callHost("chattree.context", "read", "{}");
   }
 
   getHistory(limit: i32 = 20): string {
-    return Chattree.callHost("chattree.context", "get_history", '{"limit":' + limit.toString() + '}');
+    return Chattree.callHost("chattree.context", "history", '{"limit":' + limit.toString() + '}');
   }
 }
 

@@ -9,6 +9,8 @@ let pendingSender: string = "";
 let pendingContactKey: string = "";
 let pendingMsgBody: string = "";
 let pendingPostTime: string = "";
+let pendingEventUtcIso: string = "";
+let pendingForceReply: bool = false;
 let pendingReplyText: string = "";
 let pendingReplyIsAi: bool = false;
 let pendingPromptTitle: string = "";
@@ -19,8 +21,10 @@ let statusListenerEnabled: bool = false;
 let statusNoteFound: bool = false;
 let statusNoteTitle: string = "";
 let statusNoteLength: i32 = 0;
+let statusLocalMinutes: i32 = -1;
 
-const FALLBACK_REPLY_MESSAGE: string = "No estoy en servicio";
+const PLUGIN_VERSION: string = "3.2.0";
+const DEFAULT_PRESET_MESSAGE: string = "No estoy en servicio";
 const PRIMARY_NOTE_TITLE: string = "systempromt";
 const SECONDARY_NOTE_TITLE: string = "systemprompt";
 
@@ -265,6 +269,242 @@ function storageSetSafe(key: string, value: string): void {
 
 function isPaused(): bool {
   return parseStorageValue(HostApi.storage.get("is_paused")) == "1";
+}
+
+function safeParseSignedInt(raw: string, fallback: i32): i32 {
+  const s = raw.trim();
+  if (s.length == 0) return fallback;
+  let neg = false;
+  let idx = 0;
+  if (s.charCodeAt(0) == 45) { // '-'
+    neg = true;
+    idx = 1;
+  } else if (s.charCodeAt(0) == 43) { // '+'
+    idx = 1;
+  }
+  let acc: i32 = 0;
+  let hasDigit = false;
+  for (let i = idx; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 48 && c <= 57) {
+      acc = acc * 10 + (c - 48);
+      hasDigit = true;
+    } else if (hasDigit) {
+      break;
+    }
+  }
+  if (!hasDigit) return fallback;
+  return neg ? -acc : acc;
+}
+
+function safeParseI64(raw: string): i64 {
+  const s = raw.trim();
+  if (s.length == 0) return 0;
+  let acc: i64 = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 48 && c <= 57) {
+      acc = acc * 10 + ((c - 48) as i64);
+    } else {
+      break;
+    }
+  }
+  return acc;
+}
+
+// ─── Modo de Respuesta (IA vs Predeterminado) y Horarios Configurables ─────
+
+function getReplyMode(): string {
+  const m = parseStorageValue(HostApi.storage.get("reply_mode")).trim().toLowerCase();
+  if (m == "preset" || m == "fixed" || m == "fijo") return "preset";
+  return "ai";
+}
+
+function getPresetMessage(): string {
+  const msg = parseStorageValue(HostApi.storage.get("preset_message")).trim();
+  return msg.length > 0 ? msg : DEFAULT_PRESET_MESSAGE;
+}
+
+function getScheduleMode(): string {
+  const s = parseStorageValue(HostApi.storage.get("schedule_mode")).trim().toLowerCase();
+  if (s == "window" || s == "horario") return "window";
+  return "always";
+}
+
+function getScheduleStartMinutes(): i32 {
+  const raw = parseStorageValue(HostApi.storage.get("schedule_start_min")).trim();
+  if (raw.length == 0) return 600; // 10:00 AM por defecto
+  const v = safeParseSignedInt(raw, 600);
+  return (v >= 0 && v < 1440) ? v : 600;
+}
+
+function getScheduleEndMinutes(): i32 {
+  const raw = parseStorageValue(HostApi.storage.get("schedule_end_min")).trim();
+  if (raw.length == 0) return 720; // 12:00 PM por defecto
+  const v = safeParseSignedInt(raw, 720);
+  return (v >= 0 && v < 1440) ? v : 720;
+}
+
+function formatMinutes24h(mins: i32): string {
+  const clean = ((mins % 1440) + 1440) % 1440;
+  const h = clean / 60;
+  const m = clean % 60;
+  const hStr = h < 10 ? "0" + h.toString() : h.toString();
+  const mStr = m < 10 ? "0" + m.toString() : m.toString();
+  return hStr + ":" + mStr;
+}
+
+function formatMinutes12h(mins: i32): string {
+  const clean = ((mins % 1440) + 1440) % 1440;
+  const h24 = clean / 60;
+  const m = clean % 60;
+  const suffix = h24 >= 12 ? "PM" : "AM";
+  let h12 = h24 % 12;
+  if (h12 == 0) h12 = 12;
+  const mStr = m < 10 ? "0" + m.toString() : m.toString();
+  return h12.toString() + ":" + mStr + " " + suffix;
+}
+
+function isWithinScheduleWindow(nowMin: i32, startMin: i32, endMin: i32): bool {
+  if (startMin == endMin) return true;
+  if (startMin < endMin) {
+    return nowMin >= startMin && nowMin < endMin;
+  }
+  // Rango nocturno que cruza medianoche (ej. 22:00 a 07:00)
+  return nowMin >= startMin || nowMin < endMin;
+}
+
+function parseIsoMinutesOfDay(iso: string): i32 {
+  const tIdx = iso.indexOf("T");
+  if (tIdx == -1 || tIdx + 5 >= iso.length) return -1;
+  const hStr = iso.substring(tIdx + 1, tIdx + 3);
+  const mStr = iso.substring(tIdx + 4, tIdx + 6);
+  const h = safeParseSignedInt(hStr, -1);
+  const m = safeParseSignedInt(mStr, -1);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
+  return h * 60 + m;
+}
+
+function getFallbackLocalMinutes(postTimeMsStr: string, utcIsoStr: string): i32 {
+  const tzRaw = parseStorageValue(HostApi.storage.get("tz_offset_min")).trim();
+  const tzOffsetMin = tzRaw.length > 0 ? safeParseSignedInt(tzRaw, -360) : -360;
+
+  let utcMin: i32 = -1;
+  if (utcIsoStr.length > 0) {
+    utcMin = parseIsoMinutesOfDay(utcIsoStr);
+  }
+  if (utcMin < 0 && postTimeMsStr.length > 0) {
+    const ms = safeParseI64(postTimeMsStr);
+    if (ms > 0) {
+      const totalUtcMin = (ms / 60000) % 1440;
+      utcMin = totalUtcMin as i32;
+    }
+  }
+  if (utcMin < 0) return -1;
+  return (((utcMin + tzOffsetMin) % 1440) + 1440) % 1440;
+}
+
+function calibrateTzOffsetIfPossible(localMin: i32, postTimeMsStr: string, utcIsoStr: string): void {
+  if (localMin < 0) return;
+  let utcMin: i32 = -1;
+  if (utcIsoStr.length > 0 && utcIsoStr.endsWith("Z")) {
+    utcMin = parseIsoMinutesOfDay(utcIsoStr);
+  } else if (postTimeMsStr.length > 0) {
+    const ms = safeParseI64(postTimeMsStr);
+    if (ms > 0) {
+      utcMin = ((ms / 60000) % 1440) as i32;
+    }
+  }
+  if (utcMin >= 0) {
+    let diff = localMin - utcMin;
+    if (diff > 840) diff -= 1440;
+    if (diff < -720) diff += 1440;
+    // Redondear al cuarto de hora más cercano por si postTime tiene algunos minutos de antigüedad
+    const rounded = diff >= 0 ? ((diff + 7) / 15) * 15 : ((diff - 7) / 15) * 15;
+    storageSetSafe("tz_offset_min", rounded.toString());
+  }
+}
+
+function parseSingleTimeToken(tok: string): i32 {
+  let s = tok.trim().toLowerCase();
+  if (s.length == 0) return -1;
+
+  let isAm = false;
+  let isPm = false;
+  if (s.endsWith("am")) {
+    isAm = true;
+    s = s.substring(0, s.length - 2).trim();
+  } else if (s.endsWith("pm")) {
+    isPm = true;
+    s = s.substring(0, s.length - 2).trim();
+  }
+  if (s.length == 0) return -1;
+
+  let hour: i32 = -1;
+  let minute: i32 = 0;
+  const colonIdx = s.indexOf(":");
+  if (colonIdx != -1) {
+    hour = safeParseSignedInt(s.substring(0, colonIdx), -1);
+    minute = safeParseSignedInt(s.substring(colonIdx + 1), -1);
+  } else {
+    hour = safeParseSignedInt(s, -1);
+  }
+
+  if (hour < 0 || minute < 0 || minute > 59) return -1;
+  if (isAm) {
+    if (hour < 1 || hour > 12) return -1;
+    if (hour == 12) hour = 0;
+  } else if (isPm) {
+    if (hour < 1 || hour > 12) return -1;
+    if (hour < 12) hour += 12;
+  } else {
+    if (hour == 24 && minute == 0) hour = 0;
+    if (hour > 23) return -1;
+  }
+
+  return hour * 60 + minute;
+}
+
+class ScheduleRangeResult {
+  valid: bool = false;
+  startMin: i32 = 0;
+  endMin: i32 = 0;
+}
+
+function parseScheduleRangeInput(rawArgs: string): ScheduleRangeResult {
+  const res = new ScheduleRangeResult();
+  let s = rawArgs.trim().toLowerCase();
+  s = s.replaceAll("a.m.", "am").replaceAll("p.m.", "pm");
+  s = s.replaceAll("a.m", "am").replaceAll("p.m", "pm");
+  s = s.replaceAll("de la mañana", "am").replaceAll("de la manana", "am");
+  s = s.replaceAll("de la tarde", "pm").replaceAll("de la noche", "pm");
+  s = s.replaceAll(" am", "am").replaceAll(" pm", "pm");
+  s = s.replaceAll("–", " ").replaceAll("—", " ").replaceAll("-", " ");
+  s = s.replaceAll(" hasta las ", " ").replaceAll(" hasta ", " ");
+  s = s.replaceAll(" a las ", " ").replaceAll(" a ", " ").replaceAll(" al ", " ").replaceAll(" to ", " ");
+
+  while (s.startsWith("de ") || s.startsWith("desde ") || s.startsWith("las ") || s.startsWith("from ")) {
+    const sp = s.indexOf(" ");
+    s = s.substring(sp + 1).trim();
+  }
+
+  const rawParts = s.split(" ");
+  const tokens = new Array<string>();
+  for (let i = 0; i < rawParts.length; i++) {
+    const p = rawParts[i].trim();
+    if (p.length == 0 || p == "las" || p == "los" || p == "hrs" || p == "horas" || p == "h") continue;
+    tokens.push(p);
+  }
+
+  if (tokens.length < 2) return res;
+  const start = parseSingleTimeToken(tokens[0]);
+  const end = parseSingleTimeToken(tokens[1]);
+  if (start < 0 || end < 0 || start == end) return res;
+
+  res.valid = true;
+  res.startMin = start;
+  res.endMin = end;
+  return res;
 }
 
 function buildDedupToken(logicalId: string, postTime: string, msgBody: string): string {
@@ -520,8 +760,8 @@ function invokeAiForReply(systemPromptText: string, sourceTitle: string, isRetry
       sourceTitle = parseStorageValue(HostApi.storage.get("cached_prompt_title")).trim();
       if (sourceTitle.length == 0) sourceTitle = PRIMARY_NOTE_TITLE + " (caché)";
     } else {
-      storageSetSafe("debug_prompt_source", "Fallback fijo (nota vacía)");
-      return sendWhatsAppReplyText(FALLBACK_REPLY_MESSAGE, false);
+      storageSetSafe("debug_prompt_source", "Respaldo predeterminado (nota vacía)");
+      return sendWhatsAppReplyText(getPresetMessage(), false);
     }
   } else {
     storageSetSafe("cached_system_prompt", cleanSystem);
@@ -558,7 +798,7 @@ function invokeAiForReply(systemPromptText: string, sourceTitle: string, isRetry
   );
   currentAsyncOp = isRetry ? "ai_complete_retry" : "ai_complete";
 
-  HostApi.ai.complete(escapeJson(userPrompt), escapeJson(cleanSystem), isRetry ? 600 : 768, isRetry ? "0.5" : "0.7");
+  HostApi.ai.complete(escapeJson(userPrompt), escapeJson(cleanSystem), isRetry ? 600 : 1024, isRetry ? "0.5" : "0.7");
   return '{"success":true,"pending":true}';
 }
 
@@ -574,19 +814,53 @@ function formatFloatTwoDecimals(num: i32, den: i32): string {
   return "0." + tens.toString() + ones.toString();
 }
 
+function buildScheduleDescription(localMinutes: i32): string {
+  const schedMode = getScheduleMode();
+  if (schedMode != "window") {
+    return "Siempre activo (24 horas)";
+  }
+  const startMin = getScheduleStartMinutes();
+  const endMin = getScheduleEndMinutes();
+  const range12 = "De " + formatMinutes12h(startMin) + " a " + formatMinutes12h(endMin);
+  const range24 = "(" + formatMinutes24h(startMin) + " - " + formatMinutes24h(endMin) + ")";
+  if (localMinutes >= 0) {
+    const activeNow = isWithinScheduleWindow(localMinutes, startMin, endMin);
+    return range12 + " " + range24 + (activeNow ? " • En horario" : " • Fuera de horario");
+  }
+  return range12 + " " + range24;
+}
+
 function buildStatusUiResponse(): string {
   const paused = isPaused();
+  const replyMode = getReplyMode();
+  const isPresetMode = replyMode == "preset";
+  const presetMsg = getPresetMessage();
+  const schedMode = getScheduleMode();
+  const startMin = getScheduleStartMinutes();
+  const endMin = getScheduleEndMinutes();
+
   const count = storageGetInt("total_replies_count").toString();
   const lastMsg = parseStorageValue(HostApi.storage.get("last_notif_log"));
-  const lastDisplay = lastMsg.length > 0 ? truncateWithEllipsis(lastMsg, 100) : "Ninguno aún";
+  const lastDisplay = lastMsg.length > 0 ? truncateWithEllipsis(lastMsg, 140) : "Ninguno aún";
   const statusVal = parseStorageValue(HostApi.storage.get("debug_last_status"));
-  const statusDisplay = statusVal.length > 0 ? truncateWithEllipsis(statusVal, 100) : "Esperando mensaje de WhatsApp...";
+  const statusDisplay = statusVal.length > 0 ? truncateWithEllipsis(statusVal, 140) : "Esperando mensaje de WhatsApp...";
   const aiModelVal = parseStorageValue(HostApi.storage.get("debug_last_ai_model"));
-  const aiModelDisplay = aiModelVal.length > 0 ? aiModelVal : "IA seleccionada en Chattree";
+  const aiModelDisplay = isPresetMode
+    ? "Desactivado (usando mensaje predeterminado)"
+    : (aiModelVal.length > 0 ? aiModelVal : "IA seleccionada en Chattree");
   const lastReplyTextVal = parseStorageValue(HostApi.storage.get("debug_last_reply_text"));
-  const lastReplyTextDisplay = lastReplyTextVal.length > 0 ? truncateWithEllipsis(lastReplyTextVal, 120) : "Ninguna aún";
+  const lastReplyTextDisplay = lastReplyTextVal.length > 0 ? truncateWithEllipsis(lastReplyTextVal, 140) : "Ninguna aún";
 
-  const isFullyReady = !paused && statusListenerEnabled && statusNoteFound && statusNoteLength > 0;
+  const modeDisplay = isPresetMode
+    ? "Mensaje predeterminado (sin IA)"
+    : "Responder con IA (nota 'systempromt')";
+  const presetDisplay = isPresetMode
+    ? '"' + truncateWithEllipsis(presetMsg, 120) + '" (activo)'
+    : '"' + truncateWithEllipsis(presetMsg, 110) + '" (respaldo)';
+  const scheduleDisplay = buildScheduleDescription(statusLocalMinutes);
+
+  const noteReady = statusNoteFound && statusNoteLength > 0;
+  const isFullyReady = !paused && statusListenerEnabled && (isPresetMode || noteReady);
 
   let headerBadge = "LISTO";
   let headerColor = "green";
@@ -605,15 +879,18 @@ function buildStatusUiResponse(): string {
     headerColor = "orange";
     overallBadgeText = "Requiere atención";
     overallColor = "orange";
-    if (!statusListenerEnabled && !statusNoteFound) {
-      missingHint = "Falta: (1) Activar acceso a notificaciones en Android y (2) Crear una nota titulada 'systempromt'.";
+    if (!statusListenerEnabled && !isPresetMode && !statusNoteFound) {
+      missingHint = "Falta: (1) Activar acceso a notificaciones en Android y (2) Crear una nota titulada 'systempromt' (o cambiar a Mensaje predeterminado).";
     } else if (!statusListenerEnabled) {
       missingHint = "Falta: Activar el permiso de Acceso a Notificaciones en Android.";
     } else if (!statusNoteFound) {
-      missingHint = "Falta: Crear una nota titulada 'systempromt' (mientras tanto usará el respaldo fijo).";
+      missingHint = "Falta: Crear una nota titulada 'systempromt' (mientras tanto responderá con el mensaje predeterminado).";
     } else {
       missingHint = "Falta: Escribir instrucciones en la nota '" + statusNoteTitle + "' (actualmente está vacía).";
     }
+  } else if (schedMode == "window" && statusLocalMinutes >= 0 && !isWithinScheduleWindow(statusLocalMinutes, startMin, endMin)) {
+    overallBadgeText = "En espera de horario";
+    overallColor = "blue";
   }
 
   const notifBadgeText = statusListenerEnabled
@@ -621,58 +898,126 @@ function buildStatusUiResponse(): string {
     : "Notificaciones Android: Sin permiso";
   const notifColor = statusListenerEnabled ? "green" : "red";
 
-  let noteBadgeText = "Nota systempromt: No encontrada";
-  let noteColor = "orange";
-  if (statusNoteFound && statusNoteLength > 0) {
-    noteBadgeText = "Nota " + statusNoteTitle + ": Lista (" + statusNoteLength.toString() + " chars)";
-    noteColor = "green";
+  let thirdBadgeText = "";
+  let thirdBadgeColor = "green";
+  if (isPresetMode) {
+    thirdBadgeText = "Modo: Mensaje predeterminado";
+    thirdBadgeColor = "blue";
+  } else if (statusNoteFound && statusNoteLength > 0) {
+    thirdBadgeText = "Nota " + statusNoteTitle + ": Lista (" + statusNoteLength.toString() + " chars)";
+    thirdBadgeColor = "green";
   } else if (statusNoteFound) {
-    noteBadgeText = "Nota " + statusNoteTitle + ": Vacía";
-    noteColor = "orange";
+    thirdBadgeText = "Nota " + statusNoteTitle + ": Vacía";
+    thirdBadgeColor = "orange";
+  } else {
+    thirdBadgeText = "Nota systempromt: No encontrada";
+    thirdBadgeColor = "orange";
   }
 
   const toggleLabel = paused ? "Reanudar" : "Pausar";
   const toggleCmd = paused ? "/autoreply resume" : "/autoreply pause";
   const toggleStyle = paused ? "primary" : "secondary";
 
+  const switchModeLabel = isPresetMode ? "Cambiar a IA" : "Cambiar a Msj. Fijo";
+  const switchModeCmd = isPresetMode ? "/autoreply mode ai" : "/autoreply mode preset";
+
   let elementsJson =
     '{"type":"badge","text":"' + escapeJson(overallBadgeText) + '","color":"' + overallColor + '"},' +
     '{"type":"badge","text":"' + escapeJson(notifBadgeText) + '","color":"' + notifColor + '"},' +
-    '{"type":"badge","text":"' + escapeJson(noteBadgeText) + '","color":"' + noteColor + '"},';
+    '{"type":"badge","text":"' + escapeJson(thirdBadgeText) + '","color":"' + thirdBadgeColor + '"},';
 
   if (missingHint.length > 0) {
     elementsJson += '{"type":"text","content":"' + escapeJson(missingHint) + '","style":"body","markdown":false},';
   }
 
+  // Solo "Respuestas enviadas" va horizontal (key_value); el resto lleva título arriba e info abajo (list)
   elementsJson +=
     '{"type":"divider"},' +
     '{"type":"key_value","items":[' +
-      '{"key":"Respuestas enviadas","value":"' + escapeJson(count) + '"},' +
-      '{"key":"Modelo de IA","value":"' + escapeJson(aiModelDisplay) + '"},' +
-      '{"key":"Último contacto","value":"' + escapeJson(lastDisplay) + '"},' +
-      '{"key":"Última respuesta","value":"' + escapeJson(lastReplyTextDisplay) + '"},' +
-      '{"key":"Último estado","value":"' + escapeJson(statusDisplay) + '"}' +
+      '{"key":"Respuestas enviadas","value":"' + escapeJson(count) + '"}' +
+    ']},' +
+    '{"type":"list","items":[' +
+      '{"title":"Modo de respuesta","subtitle":"' + escapeJson(modeDisplay) + '"},' +
+      '{"title":"Horario de envío","subtitle":"' + escapeJson(scheduleDisplay) + '"},' +
+      '{"title":"Mensaje predeterminado","subtitle":"' + escapeJson(presetDisplay) + '"},' +
+      '{"title":"Modelo de IA","subtitle":"' + escapeJson(aiModelDisplay) + '"},' +
+      '{"title":"Último contacto","subtitle":"' + escapeJson(lastDisplay) + '"},' +
+      '{"title":"Última respuesta","subtitle":"' + escapeJson(lastReplyTextDisplay) + '"},' +
+      '{"title":"Último estado","subtitle":"' + escapeJson(statusDisplay) + '"}' +
     ']},' +
     '{"type":"divider"},' +
     '{"type":"button_row","buttons":[' +
+      '{"label":"' + switchModeLabel + '","action":"command","value":"' + switchModeCmd + '","style":"secondary"},' +
+      '{"label":"Horarios y Config","action":"command","value":"/autoreply config","style":"secondary"},' +
       '{"label":"Estadísticas","action":"command","value":"/autoreply stats","style":"primary"},' +
       '{"label":"Probar","action":"command","value":"/autoreply test","style":"secondary"},' +
       '{"label":"' + toggleLabel + '","action":"command","value":"' + toggleCmd + '","style":"' + toggleStyle + '"},' +
       '{"label":"Actualizar","action":"command","value":"/autoreply","style":"secondary"}' +
     ']}';
 
+  const subtitleMode = isPresetMode ? "Msj. Predeterminado" : "IA + Memoria";
+  const subtitleSched = schedMode == "window"
+    ? formatMinutes12h(startMin) + " - " + formatMinutes12h(endMin)
+    : "Siempre activo";
+
   const summary = isFullyReady
-    ? "WhatsApp Auto-Responder v3.1.0 listo y activo."
-    : "Panel de WhatsApp Auto-Responder v3.1.0";
+    ? "WhatsApp Auto-Responder v" + PLUGIN_VERSION + " listo y activo."
+    : "Panel de WhatsApp Auto-Responder v" + PLUGIN_VERSION;
 
   return (
     '{"type":"ui","displayText":"' + escapeJson(summary) + '",' +
     '"ui":{' +
       '"title":"WhatsApp Auto-Responder",' +
-      '"subtitle":"v3.1.0 • IA + Memoria por contacto",' +
+      '"subtitle":"v' + PLUGIN_VERSION + ' • ' + escapeJson(subtitleMode + " • " + subtitleSched) + '",' +
       '"badge":"' + headerBadge + '",' +
       '"badgeColor":"' + headerColor + '",' +
       '"icon":"message",' +
+      '"hideText":true,' +
+      '"elements":[' + elementsJson + ']' +
+    '}}'
+  );
+}
+
+function buildConfigUiResponse(noticeText: string = ""): string {
+  const replyMode = getReplyMode();
+  const isPresetMode = replyMode == "preset";
+  const presetMsg = getPresetMessage();
+  const scheduleDisplay = buildScheduleDescription(-1);
+
+  const modeBadge = isPresetMode ? "Modo actual: Mensaje predeterminado" : "Modo actual: Con IA";
+  const modeColor = isPresetMode ? "blue" : "green";
+
+  let elementsJson = "";
+  if (noticeText.length > 0) {
+    elementsJson += '{"type":"badge","text":"' + escapeJson(truncateWithEllipsis(noticeText, 30)) + '","color":"green"},';
+  }
+  elementsJson +=
+    '{"type":"badge","text":"' + escapeJson(modeBadge) + '","color":"' + modeColor + '"},' +
+    '{"type":"list","items":[' +
+      '{"title":"Modo seleccionado","subtitle":"' + escapeJson(isPresetMode ? "Mensaje predeterminado (responde siempre el mismo texto)" : "Con IA (usa la nota 'systempromt' y memoria por contacto)") + '"},' +
+      '{"title":"Mensaje predeterminado actual","subtitle":"' + escapeJson('"' + truncateWithEllipsis(presetMsg, 140) + '"') + '"},' +
+      '{"title":"Horario configurado","subtitle":"' + escapeJson(scheduleDisplay) + '"},' +
+      '{"title":"Cambiar mensaje predeterminado","subtitle":"Escribe: /autoreply msg Tu nuevo mensaje aquí"},' +
+      '{"title":"Personalizar cualquier horario","subtitle":"Escribe: /autoreply horario 10:00 12:00 (o 10am 12pm)"}' +
+    ']},' +
+    '{"type":"divider"},' +
+    '{"type":"button_row","buttons":[' +
+      '{"label":"Modo IA","action":"command","value":"/autoreply mode ai","style":"' + (isPresetMode ? "secondary" : "primary") + '"},' +
+      '{"label":"Modo Predeterminado","action":"command","value":"/autoreply mode preset","style":"' + (isPresetMode ? "primary" : "secondary") + '"},' +
+      '{"label":"Horario: Siempre","action":"command","value":"/autoreply horario siempre","style":"secondary"},' +
+      '{"label":"10:00 AM - 12:00 PM","action":"command","value":"/autoreply horario 10:00 12:00","style":"secondary"},' +
+      '{"label":"10:00 PM - 7:00 AM","action":"command","value":"/autoreply horario 22:00 07:00","style":"secondary"},' +
+      '{"label":"Panel principal","action":"command","value":"/autoreply","style":"primary"}' +
+    ']}';
+
+  return (
+    '{"type":"ui","displayText":"Configuración de WhatsApp Auto-Responder",' +
+    '"ui":{' +
+      '"title":"Configuración y Horarios",' +
+      '"subtitle":"Modo de respuesta y ventana de envío",' +
+      '"badge":"AJUSTES",' +
+      '"badgeColor":"blue",' +
+      '"icon":"alarm",' +
       '"hideText":true,' +
       '"elements":[' + elementsJson + ']' +
     '}}'
@@ -737,7 +1082,7 @@ function buildStatsUiResponse(): string {
     '{"type":"key_value","items":[' +
       '{"key":"Respuestas totales","value":"' + totalReplies.toString() + '"},' +
       '{"key":"Respuestas con IA","value":"' + aiReplies.toString() + '"},' +
-      '{"key":"Respuestas fallback","value":"' + fallbackReplies.toString() + '"},' +
+      '{"key":"Respuestas predeterminadas","value":"' + fallbackReplies.toString() + '"},' +
       '{"key":"Personas únicas","value":"' + uniqueCount.toString() + '"}' +
     ']},' +
     '{"type":"divider"},';
@@ -778,12 +1123,27 @@ function buildStatsUiResponse(): string {
 
 // ─── Inicio del Flujo de Auto-Respuesta ────────────────────────────────────
 
+function continueDispatchAfterScheduleCheck(): string {
+  const mode = getReplyMode();
+  if (mode == "preset") {
+    const presetMsg = getPresetMessage();
+    storageSetSafe("debug_prompt_source", "Modo mensaje predeterminado");
+    return sendWhatsAppReplyText(presetMsg, false);
+  }
+
+  storageSetSafe("debug_last_status", "Buscando nota '" + PRIMARY_NOTE_TITLE + "' para " + pendingSender + "...");
+  currentAsyncOp = "notes_search_prompt";
+  HostApi.notes.search(PRIMARY_NOTE_TITLE, 10);
+  return '{"success":true,"pending":true}';
+}
+
 function dispatchWhatsAppReply(
   logicalId: string,
   sender: string,
   msgBody: string,
   postTime: string = "",
-  forceReply: bool = false
+  forceReply: bool = false,
+  eventUtcIso: string = ""
 ): string {
   if (!forceReply && isPaused()) {
     storageSetSafe("debug_last_status", "En pausa: mensaje omitido (" + sender + ")");
@@ -801,16 +1161,35 @@ function dispatchWhatsAppReply(
   pendingContactKey = buildContactKey(sender, logicalId);
   pendingMsgBody = msgBody;
   pendingPostTime = postTime;
+  pendingEventUtcIso = eventUtcIso;
+  pendingForceReply = forceReply;
   pendingPromptTitle = "";
   pendingSystemPrompt = "";
 
   storageSetSafe("last_notif_log", sender + ": " + (msgBody.length > 0 ? msgBody : "(mensaje multimedia o de texto)"));
   storageSetSafe("debug_last_logical_id", logicalId);
-  storageSetSafe("debug_last_status", "Buscando nota '" + PRIMARY_NOTE_TITLE + "' para " + sender + "...");
 
-  // Paso 1: Buscar la nota con título systempromt (o fallback systemprompt)
-  currentAsyncOp = "notes_search_prompt";
-  HostApi.notes.search(PRIMARY_NOTE_TITLE, 10);
+  // Si hay horario restringido y no es prueba forzada, consultar hora local exacta antes de responder
+  if (!forceReply && getScheduleMode() == "window") {
+    currentAsyncOp = "check_time_for_reply";
+    HostApi.context.read();
+    if (Chattree.isPendingAsync) {
+      return '{"success":true,"pending":true}';
+    }
+  }
+
+  return continueDispatchAfterScheduleCheck();
+}
+
+function startStatusPanelFlow(): string {
+  statusListenerEnabled = false;
+  statusNoteFound = false;
+  statusNoteTitle = "";
+  statusNoteLength = 0;
+  statusLocalMinutes = -1;
+
+  currentAsyncOp = "status_get_notif";
+  HostApi.notifications.getStatus();
   return '{"success":true,"pending":true}';
 }
 
@@ -826,9 +1205,10 @@ function normalizeCommandInput(raw: string): string {
 // ─── Lógica Principal del Auto-Respondedor ─────────────────────────────────
 
 function handleExecution(input: string): string {
-  const cleanCmd = normalizeCommandInput(input).toLowerCase();
+  const rawClean = normalizeCommandInput(input);
+  const cleanCmd = rawClean.toLowerCase();
 
-  // Caso 1: Comandos directos de control
+  // Caso 1: Comandos directos de control y configuración
   if (cleanCmd == "reset") {
     storageSetSafe("total_replies_count", "0");
     storageSetSafe("last_notif_log", "Ninguna");
@@ -845,13 +1225,13 @@ function handleExecution(input: string): string {
   if (cleanCmd == "pause") {
     storageSetSafe("is_paused", "1");
     storageSetSafe("debug_last_status", "Pausado por el usuario.");
-    return "⏸️ WhatsApp Auto-Responder pausado. Usa `/autoreply resume` para reanudar.";
+    return startStatusPanelFlow();
   }
 
   if (cleanCmd == "resume" || cleanCmd == "unpause") {
     storageSetSafe("is_paused", "0");
     storageSetSafe("debug_last_status", "Reactivado y esperando notificaciones.");
-    return "▶️ WhatsApp Auto-Responder reactivado.";
+    return startStatusPanelFlow();
   }
 
   if (cleanCmd == "clear") {
@@ -861,6 +1241,118 @@ function handleExecution(input: string): string {
 
   if (cleanCmd == "stats") {
     return buildStatsUiResponse();
+  }
+
+  if (cleanCmd == "config" || cleanCmd == "ajustes" || cleanCmd == "settings") {
+    return buildConfigUiResponse();
+  }
+
+  // Cambiar modo: IA vs Mensaje Predeterminado
+  if (
+    cleanCmd == "mode ai" ||
+    cleanCmd == "mode ia" ||
+    cleanCmd == "modo ia" ||
+    cleanCmd == "modo ai" ||
+    cleanCmd == "ia" ||
+    cleanCmd == "ai"
+  ) {
+    storageSetSafe("reply_mode", "ai");
+    storageSetSafe("debug_last_status", "Modo cambiado a: Responder con IA.");
+    return startStatusPanelFlow();
+  }
+
+  if (
+    cleanCmd == "mode preset" ||
+    cleanCmd == "mode fixed" ||
+    cleanCmd == "mode fijo" ||
+    cleanCmd == "modo fijo" ||
+    cleanCmd == "modo predeterminado" ||
+    cleanCmd == "fijo" ||
+    cleanCmd == "predeterminado"
+  ) {
+    storageSetSafe("reply_mode", "preset");
+    storageSetSafe("debug_last_status", "Modo cambiado a: Mensaje predeterminado.");
+    return startStatusPanelFlow();
+  }
+
+  // Configurar el texto del mensaje predeterminado (/autoreply msg <texto>)
+  if (
+    cleanCmd.startsWith("msg ") ||
+    cleanCmd.startsWith("mensaje ") ||
+    cleanCmd.startsWith("message ") ||
+    cleanCmd.startsWith("preset ")
+  ) {
+    const spIdx = rawClean.indexOf(" ");
+    let newMsg = spIdx != -1 ? rawClean.substring(spIdx + 1).trim() : "";
+    if (
+      newMsg.length >= 2 &&
+      ((newMsg.startsWith('"') && newMsg.endsWith('"')) ||
+        (newMsg.startsWith("'") && newMsg.endsWith("'")))
+    ) {
+      newMsg = newMsg.substring(1, newMsg.length - 1).trim();
+    }
+    if (newMsg.length == 0) {
+      return "⚠️ Escribe el mensaje después del comando. Ejemplo: `/autoreply msg Hola, en este momento no estoy disponible.`";
+    }
+    if (newMsg.length > 1000) {
+      newMsg = newMsg.substring(0, 1000);
+    }
+    storageSetSafe("preset_message", newMsg);
+    storageSetSafe("debug_last_status", "Mensaje predeterminado actualizado.");
+    return startStatusPanelFlow();
+  }
+
+  // Configurar horarios (/autoreply horario siempre | /autoreply horario 10:00 12:00 | de 10am a 12pm)
+  if (cleanCmd == "horario" || cleanCmd == "schedule" || cleanCmd == "horarios") {
+    return buildConfigUiResponse();
+  }
+
+  if (cleanCmd == "siempre" || cleanCmd == "always" || cleanCmd == "24/7") {
+    storageSetSafe("schedule_mode", "always");
+    storageSetSafe("debug_last_status", "Horario actualizado: Siempre activo (24/7).");
+    return startStatusPanelFlow();
+  }
+
+  if (cleanCmd.startsWith("horario ") || cleanCmd.startsWith("schedule ")) {
+    const spIdx = cleanCmd.indexOf(" ");
+    const schedArgs = spIdx != -1 ? cleanCmd.substring(spIdx + 1).trim() : "";
+    if (
+      schedArgs == "siempre" ||
+      schedArgs == "always" ||
+      schedArgs == "off" ||
+      schedArgs == "24/7" ||
+      schedArgs == "todo el dia" ||
+      schedArgs == "todo el día" ||
+      schedArgs == "todos"
+    ) {
+      storageSetSafe("schedule_mode", "always");
+      storageSetSafe("debug_last_status", "Horario actualizado: Siempre activo (24/7).");
+      return startStatusPanelFlow();
+    }
+
+    const parsed = parseScheduleRangeInput(schedArgs);
+    if (!parsed.valid) {
+      return "⚠️ Formato de horario no reconocido. Ejemplos válidos:\n• `/autoreply horario siempre`\n• `/autoreply horario 10:00 12:00`\n• `/autoreply horario 10am 12pm`\n• `/autoreply horario 22:00 07:00`";
+    }
+
+    storageSetSafe("schedule_mode", "window");
+    storageSetSafe("schedule_start_min", parsed.startMin.toString());
+    storageSetSafe("schedule_end_min", parsed.endMin.toString());
+    storageSetSafe(
+      "debug_last_status",
+      "Horario configurado: " + formatMinutes12h(parsed.startMin) + " a " + formatMinutes12h(parsed.endMin)
+    );
+    return startStatusPanelFlow();
+  }
+
+  // Ajuste manual opcional de zona horaria (/autoreply tz -6)
+  if (cleanCmd.startsWith("tz ")) {
+    const tzHours = safeParseSignedInt(cleanCmd.substring(3).trim(), -99);
+    if (tzHours < -12 || tzHours > 14) {
+      return "⚠️ Usa una zona horaria válida en horas UTC, por ejemplo: `/autoreply tz -6`";
+    }
+    storageSetSafe("tz_offset_min", (tzHours * 60).toString());
+    return "✅ Zona horaria de respaldo ajustada a UTC" + (tzHours >= 0 ? "+" : "") + tzHours.toString() + ".";
   }
 
   // Caso 2: Comando explícito de prueba o forzar respuesta activa (/autoreply test)
@@ -909,12 +1401,14 @@ function handleExecution(input: string): string {
       }
       const sender = unescapeJson(findJsonString(input, "title"));
       const postTime = findJsonNumberString(input, "postTime");
+      const eventTimestamp = unescapeJson(findJsonString(input, "timestamp"));
       return dispatchWhatsAppReply(
         logicalId,
         sender.length > 0 ? sender : "WhatsApp",
         msgBody,
         postTime,
-        false
+        false,
+        eventTimestamp
       );
     }
 
@@ -923,15 +1417,8 @@ function handleExecution(input: string): string {
     return '{"success":true,"pending":true}';
   }
 
-  // Caso 4: Invocación de panel de estado (/autoreply) -> revisar permisos + nota y devolver tarjeta Flutter
-  statusListenerEnabled = false;
-  statusNoteFound = false;
-  statusNoteTitle = "";
-  statusNoteLength = 0;
-
-  currentAsyncOp = "status_get_notif";
-  HostApi.notifications.getStatus();
-  return '{"success":true,"pending":true}';
+  // Caso 4: Invocación de panel de estado (/autoreply) -> revisar permisos + hora + nota y devolver tarjeta Flutter
+  return startStatusPanelFlow();
 }
 
 // ─── Universal ABI v2 ───────────────────────────────────────────────────────
@@ -964,6 +1451,34 @@ export function resume(resPtr: usize, resLen: usize): u64 {
 
   HostApi.log("[WhatsApp Auto-Responder] Resume op=" + op + " response=" + hostResponse);
 
+  // ── Verificación de Horario Local antes de Auto-Responder ────────────────
+  if (op == "check_time_for_reply") {
+    const localIso = unescapeJson(findJsonString(hostResponse, "timestamp"));
+    let nowMinutes: i32 = -1;
+    if (localIso.length > 0 && !localIso.endsWith("Z")) {
+      nowMinutes = parseIsoMinutesOfDay(localIso);
+      calibrateTzOffsetIfPossible(nowMinutes, pendingPostTime, pendingEventUtcIso);
+    } else {
+      nowMinutes = getFallbackLocalMinutes(pendingPostTime, pendingEventUtcIso);
+    }
+
+    if (nowMinutes >= 0) {
+      const startMin = getScheduleStartMinutes();
+      const endMin = getScheduleEndMinutes();
+      if (!isWithinScheduleWindow(nowMinutes, startMin, endMin)) {
+        storageSetSafe(
+          "debug_last_status",
+          "Omitido (" + pendingSender + "): Fuera de horario (" + formatMinutes12h(nowMinutes) + "). Activo de " +
+          formatMinutes12h(startMin) + " a " + formatMinutes12h(endMin)
+        );
+        return Chattree.writeUtf8('{"success":true,"skipped":"outside_schedule"}');
+      }
+    }
+
+    const res = continueDispatchAfterScheduleCheck();
+    return Chattree.isPendingAsync ? 0 : Chattree.writeUtf8(res);
+  }
+
   // ── Cadena de Nota systempromt + IA ─────────────────────────────────────
   if (op == "notes_search_prompt" || op == "notes_search_prompt_fallback") {
     const match = findNoteInSearchResponse(hostResponse);
@@ -993,8 +1508,8 @@ export function resume(resPtr: usize, resLen: usize): u64 {
       return Chattree.isPendingAsync ? 0 : Chattree.writeUtf8('{"success":true}');
     }
 
-    storageSetSafe("debug_prompt_source", "Fallback fijo (nota no encontrada)");
-    sendWhatsAppReplyText(FALLBACK_REPLY_MESSAGE, false);
+    storageSetSafe("debug_prompt_source", "Respaldo predeterminado (nota no encontrada)");
+    sendWhatsAppReplyText(getPresetMessage(), false);
     return Chattree.isPendingAsync ? 0 : Chattree.writeUtf8('{"success":true}');
   }
 
@@ -1025,8 +1540,8 @@ export function resume(resPtr: usize, resLen: usize): u64 {
       invokeAiForReply(pendingSystemPrompt, pendingPromptTitle, true);
     } else {
       const errSnippet = hostResponse.length > 140 ? hostResponse.substring(0, 140) : hostResponse;
-      storageSetSafe("debug_last_status", "IA no devolvió texto tras reintento; usando fallback: " + errSnippet);
-      sendWhatsAppReplyText(FALLBACK_REPLY_MESSAGE, false);
+      storageSetSafe("debug_last_status", "IA no devolvió texto tras reintento; usando predeterminado: " + errSnippet);
+      sendWhatsAppReplyText(getPresetMessage(), false);
     }
     return Chattree.isPendingAsync ? 0 : Chattree.writeUtf8('{"success":true}');
   }
@@ -1040,7 +1555,7 @@ export function resume(resPtr: usize, resLen: usize): u64 {
       storageSetSafe("debug_last_reply_text", pendingReplyText);
       storageSetSafe(
         "debug_last_status",
-        pendingReplyIsAi ? "Auto-respuesta IA enviada con éxito." : "Auto-respuesta fallback enviada con éxito."
+        pendingReplyIsAi ? "Auto-respuesta IA enviada con éxito." : "Mensaje predeterminado enviado con éxito."
       );
 
       // Guardar memoria conversacional del contacto y estadísticas síncronamente
@@ -1059,6 +1574,21 @@ export function resume(resPtr: usize, resLen: usize): u64 {
   // ── Panel de Estado en Flutter (/autoreply) ─────────────────────────────
   if (op == "status_get_notif") {
     statusListenerEnabled = findJsonBool(hostResponse, "isListenerEnabled");
+    currentAsyncOp = "status_get_time";
+    HostApi.context.read();
+    if (Chattree.isPendingAsync) {
+      return 0;
+    }
+    currentAsyncOp = "status_search_note";
+    HostApi.notes.search(PRIMARY_NOTE_TITLE, 10);
+    return Chattree.isPendingAsync ? 0 : Chattree.writeUtf8(buildStatusUiResponse());
+  }
+
+  if (op == "status_get_time") {
+    const localIso = unescapeJson(findJsonString(hostResponse, "timestamp"));
+    if (localIso.length > 0 && !localIso.endsWith("Z")) {
+      statusLocalMinutes = parseIsoMinutesOfDay(localIso);
+    }
     currentAsyncOp = "status_search_note";
     HostApi.notes.search(PRIMARY_NOTE_TITLE, 10);
     return Chattree.isPendingAsync ? 0 : Chattree.writeUtf8(buildStatusUiResponse());
