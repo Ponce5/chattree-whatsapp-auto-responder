@@ -1,0 +1,17 @@
+{
+  "name": "whatsapp-auto-responder",
+  "version": "1.0.0",
+  "description": "Chattree plugin for WhatsApp auto-replies via Android notifications",
+  "type": "module",
+  "scripts": {
+    "asbuild:debug": "asc src/index.ts --target debug",
+    "asbuild:release": "asc src/index.ts --target release",
+    "asbuild": "npm run asbuild:release",
+    "build": "npx chattree build",
+    "package": "npx chattree package"
+  },
+  "devDependencies": {
+    "assemblyscript": "^0.27.36"
+  }
+}
+

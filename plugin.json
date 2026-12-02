@@ -1,0 +1,100 @@
+{
+  "$schema": "https://chattree.chat/schemas/plugin.manifest.v2.schema.json",
+  "schemaVersion": 2,
+  "id": "com.autoreply.whatsapp",
+  "version": "3.1.3",
+  "name": "WhatsApp Auto-Responder",
+  "description": "Responde automáticamente mensajes de WhatsApp con la IA de Chattree usando la nota 'systempromt', memoria por contacto y tarjetas visuales en Flutter.",
+  "author": "Chattree Developer",
+  "authorEmail": "poncee.ee088@gmail.com",
+  "homepageUrl": "https://github.com/Ponce5/chattree-whatsapp-auto-responder",
+  "iconUrl": "https://raw.githubusercontent.com/Ponce5/chattree-whatsapp-auto-responder/main/icon.png",
+  "bannerUrl": "https://raw.githubusercontent.com/Ponce5/chattree-whatsapp-auto-responder/main/banner.png",
+  "license": "MIT",
+  "primaryCommand": "autoreply",
+  "aliases": [
+    "wa-reply",
+    "autoresponder"
+  ],
+  "type": "imported",
+  "category": "productivity",
+  "capabilities": [
+    "notifications.read",
+    "notifications.reply",
+    "notifications.query",
+    "notifications.action",
+    "storage.private",
+    "chattree.notes.search",
+    "chattree.notes.read",
+    "ai.context",
+    "ui.components",
+    "ui.render"
+  ],
+  "allowedNotificationPackages": [
+    "com.whatsapp",
+    "com.whatsapp.w4b"
+  ],
+  "tags": [
+    "whatsapp",
+    "notifications",
+    "auto-reply",
+    "quick-reply",
+    "automation"
+  ],
+  "changelog": "3.1.3: Confirmación de deduplicación sólo tras envío exitoso (evita bloquear mensajes si la IA da timeout), buffer circular replied_ring (evita saturar límite de 200 llaves de storage), caché de systempromt, limpieza de bloques <think> truncados, aumento de maxTokens a 1024 y reintento automático de IA antes de usar el fallback.",
+  "runtime": "wasm",
+  "entrypoint": "autoreply",
+  "wasmPath": "plugin.wasm",
+  "wasmSha256": "8040e84ee4139bda22714ee9d8705a8ffa57ada0029a1130d206bff101878c22",
+  "runtimeApiVersion": "1.0.0",
+  "maxMemoryPages": 64,
+  "timeoutMs": 45000,
+  "fuelLimit": 50000000,
+  "tools": [
+    {
+      "id": "com.autoreply.whatsapp.control",
+      "command": "autoreply",
+      "displayName": "WhatsApp Auto Responder",
+      "description": "Auto-responde mensajes de WhatsApp con IA según la nota 'systempromt', memoria por contacto y panel Flutter. Usa /autoreply o /autoreply stats.",
+      "capabilities": [
+        "notifications.read",
+        "notifications.reply",
+        "notifications.query",
+        "notifications.action",
+        "storage.private",
+        "chattree.notes.search",
+        "chattree.notes.read",
+        "ai.context",
+        "ui.components",
+        "ui.render"
+      ]
+    }
+  ],
+  "eventConsumers": [
+    {
+      "id": "whatsapp-notification-consumer",
+      "eventTypes": [
+        "device.notification.received",
+        "device.notification.updated"
+      ],
+      "filter": {
+        "packageName": {
+          "in": [
+            "com.whatsapp",
+            "com.whatsapp.w4b"
+          ]
+        },
+        "canReply": true,
+        "excludeOngoing": true,
+        "excludeFromMe": true,
+        "excludeGroupSummary": true
+      },
+      "targetAction": "com.autoreply.whatsapp.control",
+      "requiredPermissions": [
+        "notifications.read",
+        "notifications.reply",
+        "notifications.query"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+node_modules/
+*.chattree-plugin
+plugin.wat
+.DS_Store
+Thumbs.db

@@ -1,0 +1,27 @@
+{
+  "targets": {
+    "debug": {
+      "outFile": "plugin.wasm",
+      "textFile": "plugin.wat",
+      "sourceMap": true,
+      "debug": true,
+      "noAssert": true
+    },
+    "release": {
+      "outFile": "plugin.wasm",
+      "textFile": "plugin.wat",
+      "sourceMap": false,
+      "optimizeLevel": 3,
+      "shrinkLevel": 0,
+      "converge": false,
+      "noAssert": true
+    }
+  },
+  "options": {
+    "bindings": "none",
+    "use": [
+      "abort=src/index/abort"
+    ]
+  }
+}
+
