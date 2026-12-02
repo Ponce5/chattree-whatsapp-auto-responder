@@ -6,153 +6,157 @@
 
 <img src="icon.png" alt="WhatsApp Auto-Responder Icon" width="96" height="96" />
 
-# WhatsApp Auto-Responder para Chattree
+# WhatsApp Auto-Responder for Chattree
 
-**Respuestas automáticas inteligentes para WhatsApp y WhatsApp Business impulsadas por la IA de Chattree, tu nota `systempromt`, memoria conversacional por contacto y tarjetas visuales nativas en Flutter.**
+**Intelligent automatic replies for WhatsApp and WhatsApp Business powered by Chattree AI, your `systempromt` note, per-contact conversation memory, configurable schedules, natural language control, 3-language support (ES / EN / FR), and native Flutter UI cards.**
 
-[![Versión](https://img.shields.io/badge/version-3.3.0-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases)
+[![Version](https://img.shields.io/badge/version-3.3.0-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases)
 [![Chattree Plugin](https://img.shields.io/badge/Chattree-Plugin%20WASM-0F172A?style=for-the-badge&logo=webassembly&logoColor=25D366)](https://chattree.chat)
-[![Android](https://img.shields.io/badge/Android-RemoteInput-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#cómo-funciona)
-[![Licencia](https://img.shields.io/badge/Licencia-MIT-blue?style=for-the-badge)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-RemoteInput-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#architecture-and-flow)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 
-[Instalación](#-instalación) •
-[Características](#-características-principales) •
-[Configuración de IA](#-configuración-del-prompt-nota-systempromt) •
-[Comandos](#️-comandos-disponibles) •
-[Arquitectura](#-arquitectura-y-flujo) •
-[Compilación](#-compilación-y-desarrollo)
+[Installation](#installation) •
+[Key Features](#key-features) •
+[AI Prompt Setup](#ai-prompt-setup-systempromt-note) •
+[Commands](#available-commands) •
+[Architecture](#architecture-and-flow) •
+[Development](#build-and-development)
 
 </div>
 
 ---
 
-## ✨ Características Principales
+## Key Features
 
-| Capacidad | Descripción |
+| Capability | Description |
 | :--- | :--- |
-| 🤖 **Doble Modo: IA o Mensaje Predeterminado** | Elige entre responder con la **IA de Chattree** (usando tu nota `systempromt`) o enviar un **mensaje predeterminado fijo** personalizable al instante. |
-| ⏰ **Horarios de Envío Configurables** | Actívalo **siempre (24/7)** o restríngelo a un horario específico (por ejemplo, de `10:00 AM` a `12:00 PM` o turnos nocturnos como `10:00 PM` a `7:00 AM`). |
-| 📝 **Prompt vivo desde tus Notas** | Lee dinámicamente tu nota llamada **`systempromt`** (o `systemprompt`) en Chattree y la guarda en caché local para responder con tu tono, reglas y personalidad. |
-| 🧠 **Memoria por Contacto** | Recuerda el historial reciente de conversación de forma independiente por cada contacto para mantener respuestas coherentes sin mezclar chats. |
-| 🛡️ **Anti-Bucle & Deduplicación Confiable** | Confirma la deduplicación solo tras un envío exitoso y utiliza un buffer circular (`replied_ring`) para evitar duplicados sin saturar el límite de almacenamiento privado. |
-| 📱 **WhatsApp & WhatsApp Business** | Aislamiento estricto: únicamente escucha notificaciones replicables de `com.whatsapp` y `com.whatsapp.w4b`, ignorando mensajes propios, resúmenes de grupo y notificaciones persistentes. |
-| 🎨 **Tarjetas Visuales en Flutter** | Panel principal (`/autoreply`), ajustes de horarios/modo (`/autoreply config`) y estadísticas (`/autoreply stats`) con diseño limpio de título arriba e información debajo. |
+| **Dual Mode: AI or Preset Message** | Choose between replying with **Chattree AI** (using your `systempromt` note) or sending a customizable **fixed preset message** instantly. |
+| **Configurable Schedules** | Keep auto-replies active **always (24/7)** or restrict them to a specific time window (for example, `9:00 AM - 6:00 PM` or overnight `8:00 PM - 8:00 AM`). |
+| **Natural Language Control** | Besides direct commands and quick buttons, you can type natural instructions after `/autoreply` (for example, `/autoreply reply from 9am to 6pm saying I am in a meeting`). |
+| **Automatic 3-Language Support (ES / EN / FR)** | All Flutter cards, badges, buttons, status messages, and default fallback replies automatically adapt to the language selected in Chattree. |
+| **Live Prompt from Chattree Notes** | Dynamically reads your **`systempromt`** (or `systemprompt`) note in Chattree and caches it locally so replies match your tone, rules, and instructions. |
+| **Per-Contact Memory** | Stores recent conversation history independently for each contact to keep replies coherent without mixing chats. |
+| **Reliable Anti-Loop Deduplication** | Confirms deduplication only after a successful reply and uses a circular buffer (`replied_ring`) to prevent duplicate messages without exhausting private storage limits. |
+| **WhatsApp & WhatsApp Business Isolation** | Strictly scoped to repliable notifications from `com.whatsapp` and `com.whatsapp.w4b`, ignoring your own messages, group summaries, and ongoing notifications. |
+| **Native Flutter UI Cards** | Main dashboard (`/autoreply`), settings and schedules panel (`/autoreply config`), and statistics view (`/autoreply stats`) with clean stacked layouts and quick action buttons. |
 
 ---
 
-## 📦 Instalación
+## Installation
 
-### Opción 1: Desde el Marketplace de Chattree (Recomendado)
-1. Abre **Chattree** en tu dispositivo Android.
-2. Dirígete al **Marketplace de Plugins**.
-3. Busca **WhatsApp Auto-Responder** y pulsa **Instalar**.
-4. Concede el permiso de **Acceso a Notificaciones** cuando Chattree te lo solicite.
+### Option 1: From the Chattree Marketplace (Recommended)
+1. Open **Chattree** on your Android device.
+2. Go to the **Plugin Marketplace**.
+3. Search for **WhatsApp Auto-Responder** and tap **Install**.
+4. Grant **Notification Access** permission when prompted by Chattree.
 
-### Opción 2: Instalación manual (`.chattree-plugin`)
-1. Descarga el archivo `com.autoreply.whatsapp-v3.3.0.chattree-plugin` desde la sección de [Releases](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases/latest).
-2. En **Chattree**, ve a **Plugins → Importar plugin** y selecciona el archivo descargado.
+### Option 2: Manual Installation (`.chattree-plugin`)
+1. Download `com.autoreply.whatsapp-v3.3.0.chattree-plugin` from [Releases](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases/latest).
+2. In **Chattree**, go to **Settings → Plugins → Import plugin** and select the downloaded file.
 
 ---
 
-## 🧠 Configuración del Prompt (Nota `systempromt`)
+## AI Prompt Setup (`systempromt` Note)
 
-Para personalizar cómo responde la IA a tus contactos de WhatsApp:
+To customize how Chattree AI replies to your WhatsApp contacts:
 
-1. Crea una nota en **Chattree** con el título exacto **`systempromt`** *(también se admite `systemprompt` como respaldo)*.
-2. Escribe dentro las instrucciones de comportamiento, tono, horarios o información que quieras que use tu asistente. Por ejemplo:
+1. Create a note in **Chattree** with the exact title **`systempromt`** *(or `systemprompt` as fallback)*.
+2. Write the behavior, tone, schedule, or rules you want your assistant to follow. Example:
 
 ```text
-Eres el asistente personal de Víctor en WhatsApp.
-Responde de forma amable, breve y natural en español.
-Si alguien pregunta por disponibilidad, indica que estoy ocupado en este momento y que responderé más tarde.
-No inventes citas ni precios.
+You are Victor's personal assistant on WhatsApp.
+Reply politely, concisely, and naturally.
+If someone asks about availability, let them know I am currently busy and will get back to them soon.
+Do not invent appointments or prices.
 ```
 
-> **Nota:** Si la nota aún no existe o la IA no logra responder tras el reintento automático, el plugin utiliza de forma segura el mensaje de respaldo `"No estoy en servicio"`.
+> **Note:** If the note does not exist yet or AI fails after the automatic retry, the plugin safely falls back to your configured preset message.
 
 ---
 
-## 🛠️ Comandos Disponibles
+## Available Commands
 
-Puedes controlar el plugin en cualquier momento desde el chat de Chattree usando `/autoreply` (o sus alias `/wa-reply` y `/autoresponder`):
+Control the plugin directly from Chattree chat using `/autoreply` (or aliases `/wa-reply` and `/autoresponder`):
 
-| Comando | Acción |
+| Command | Action |
 | :--- | :--- |
-| `/autoreply` | Abre el **Panel Principal en Flutter** mostrando respuestas enviadas, modo activo, horario configurado, mensaje predeterminado, modelo IA, último contacto y estado. |
-| `/autoreply config` | Abre la **Tarjeta de Configuración y Horarios** con botones rápidos para cambiar modo y horarios. |
-| `/autoreply mode ai` | Cambia al modo **Responder con IA** (usando la nota `systempromt`). |
-| `/autoreply mode preset` | Cambia al modo **Mensaje predeterminado** fijo (sin usar IA). |
-| `/autoreply msg <texto>` | Personaliza el texto del **mensaje predeterminado** (ej. `/autoreply msg Estoy en reunión, te respondo pronto`). |
-| `/autoreply horario siempre` | Configura el envío para estar **siempre activo (24/7)**. |
-| `/autoreply horario <inicio> <fin>` | Restringe el envío (tanto IA como mensaje fijo) a un horario (ej. `/autoreply horario 10:00 12:00` o `/autoreply horario 10am 12pm`). |
-| `/autoreply stats` | Muestra la **tarjeta de estadísticas** con total de envíos, contactos únicos atendidos y memoria registrada. |
-| `/autoreply pause` / `resume` | Pausa o reactiva temporalmente las auto-respuestas. |
-| `/autoreply test` | Fuerza una prueba sobre la notificación activa más reciente de WhatsApp en la barra de estado. |
-| `/autoreply reset` / `clear` | Reinicia contadores de diagnóstico (`reset`) o limpia la memoria conversacional por contacto (`clear`). |
+| `/autoreply` | Opens the **Main Flutter Dashboard** displaying replies sent, active mode, schedule, preset message, AI model, last contact, last reply, and status. |
+| `/autoreply config` | Opens the **Settings & Schedule Card** with quick buttons for AI/Preset mode and schedule presets (`Always 24/7`, `Work 9am - 6pm`, `Night 8pm - 8am`). |
+| `/autoreply mode ai` | Switches to **AI Reply** mode (using the `systempromt` note). |
+| `/autoreply mode preset` | Switches to **Preset Message** mode (sends your fixed message without calling AI). |
+| `/autoreply msg <text>` | Sets your custom **preset message** (e.g., `/autoreply msg I am in a meeting, I will reply soon.`). |
+| `/autoreply schedule always` | Sets auto-replies to be **always active (24/7)**. |
+| `/autoreply schedule <start> <end>` | Restricts replies (both AI and preset) to a custom time window (e.g., `/autoreply schedule 09:00 18:00` or `/autoreply schedule 9am 6pm`). |
+| `/autoreply <natural instruction>` | Uses AI to interpret free-form instructions in English, Spanish, or French (e.g., `/autoreply reply from 9am to 6pm saying I am busy`). |
+| `/autoreply stats` | Displays the **Statistics Card** with total replies, AI usage ratio, and top contacts. |
+| `/autoreply pause` / `resume` | Temporarily pauses or resumes automatic replies. |
+| `/autoreply test` | Runs a manual test against the latest active WhatsApp notification in your status bar. |
+| `/autoreply reset` / `clear` | Resets diagnostic counters (`reset`) or clears per-contact conversation memory and stats (`clear`). |
 
 ---
 
-## 🔄 Arquitectura y Flujo
+## Architecture and Flow
 
 ```mermaid
 flowchart LR
-    A["📩 Notificación WhatsApp / WA Business"] --> B["🔒 Filtro de Paquete & Anti-Bucle"]
-    B --> C["📝 Lectura de nota systempromt + caché"]
-    C --> D["🧠 Carga de memoria por contacto"]
-    D --> E["🤖 IA de Chattree (maxTokens: 1024 + retry)"]
-    E --> F["📤 Respuesta nativa vía Android RemoteInput"]
-    F --> G["💾 Registro en replied_ring & Estadísticas"]
+    A["WhatsApp / WA Business Notification"] --> B["Package Filter & Anti-Loop Check"]
+    B --> C["Schedule Window Verification"]
+    C --> D["AI Mode (systempromt + Memory) or Preset Mode"]
+    D --> E["Native Reply via Android RemoteInput"]
+    E --> F["Record in replied_ring & Statistics"]
 ```
 
-### 📱 Ciclo de Vida en Android
+### Android Lifecycle Behavior
 
-- **En Primer Plano (App abierta):** ✅ Responde instantáneamente.
-- **En Segundo Plano (App minimizada):** ✅ Responde en tiempo real mientras el proceso de Chattree siga activo en memoria.
-- **Con la App Cerrada (Proceso terminado):** ❌ No responde, ya que Android requiere que el motor Flutter / WASM de Chattree esté activo para despachar eventos de notificación al plugin.
-
----
-
-## 🔐 Permisos y Capacidades Declaradas
-
-El plugin ejecuta código **WebAssembly (WASM)** aislado con un presupuesto estricto de memoria y tiempo, declarando explícitamente solo las capacidades necesarias:
-
-- `notifications.read`, `notifications.reply`, `notifications.query`, `notifications.action` *(restringido a `com.whatsapp` y `com.whatsapp.w4b`)*
-- `chattree.notes.search`, `chattree.notes.read` *(para consultar `systempromt`)*
-- `ai.context` *(para generar respuestas con el motor de IA de Chattree)*
-- `storage.private` *(para memoria por contacto, caché de prompt, estadísticas y deduplicación)*
-- `ui.components`, `ui.render` *(para tarjetas interactivas en Flutter)*
+- **Foreground (App open):** ✅ Replies immediately.
+- **Background (App minimized):** ✅ Replies in real time while the Chattree process remains active in memory.
+- **App Closed (Process terminated):** ❌ Does not reply, as Android requires Chattree's Flutter / WASM engine to be running to dispatch notification events to plugins.
 
 ---
 
-## 💻 Compilación y Desarrollo
+## Declared Permissions and Capabilities
 
-Este plugin está escrito en **AssemblyScript** y compilado a **WebAssembly (`.wasm`)**.
+This plugin runs in an isolated **WebAssembly (WASM)** sandbox with strict memory and execution budgets, declaring only the required capabilities:
+
+- `notifications.read`, `notifications.reply`, `notifications.query`, `notifications.action` *(restricted to `com.whatsapp` and `com.whatsapp.w4b`)*
+- `chattree.notes.search`, `chattree.notes.read` *(to read `systempromt`)*
+- `chattree.context.read` *(to read the device local clock for schedule checks)*
+- `ai.context` *(for AI replies and natural language command parsing)*
+- `storage.private` *(for per-contact memory, prompt cache, settings, stats, and deduplication)*
+- `ui.components`, `ui.render` *(for interactive Flutter cards)*
+
+---
+
+## Build and Development
+
+Written in **AssemblyScript** and compiled to **WebAssembly (`.wasm`)**.
 
 ```bash
-# 1. Instalar dependencias
+# 1. Install dependencies
 npm install
 
-# 2. Compilar el módulo WASM y actualizar wasmSha256
+# 2. Compile AssemblyScript to WASM and sync wasmSha256
 npm run build
 
-# 3. Empaquetar el archivo .chattree-plugin listo para distribuir
+# 3. Package the distributable .chattree-plugin archive
 npm run package
 ```
 
 ---
 
-## 📝 Changelog Reciente (`v3.3.0`)
+## Recent Changelog (`v3.3.0`)
 
-- 🌍 **Soporte automático en 3 idiomas (ES / EN / FR):** todas las tarjetas Flutter, badges, botones, diagnósticos y mensajes de respuesta predeterminados se adaptan automáticamente al idioma seleccionado en la app de Chattree.
-- 🗣️ **Control en lenguaje natural con IA:** además de los comandos directos y botones rápidos, ahora puedes escribir cualquier frase natural después de `/autoreply` (por ejemplo: `/autoreply responde de 9am a 6pm diciendo estoy en reunión`, `/autoreply switch to AI mode always on`, `/autoreply mets en pause`).
-- ⏰ **Nuevos presets de horarios en `/autoreply config`:** **Siempre (24/7)**, **Oficina (9am - 6pm)** y **Noche (8pm - 8am)**.
+- ✅ **Automatic 3-language support (ES / EN / FR):** all Flutter cards, badges, buttons, diagnostics, and default fallback messages adapt to the language selected in Chattree.
+- ✅ **Natural language control with AI:** configure modes, custom messages, and schedules naturally after `/autoreply`.
+- ✅ **Improved schedule presets:** `Always (24/7)`, `Work (9am - 6pm)`, and `Night (8pm - 8am)` inside `/autoreply config`.
+- ✅ **Stacked Flutter dashboard layout:** `Replies sent` stays on the top row while all other details display with title on top and value below.
 
 ---
 
-## 📄 Licencia
+## License
 
-Distribuido bajo la licencia **MIT**. Consulta el archivo [LICENSE](LICENSE) para más detalles.
+Distributed under the **MIT** License. See [LICENSE](LICENSE) for details.
 
 <div align="center">
-  <sub>Hecho con 💚 para el ecosistema <strong>Chattree</strong></sub>
+  <sub>Made with 💚 for the <strong>Chattree</strong> ecosystem</sub>
 </div>
