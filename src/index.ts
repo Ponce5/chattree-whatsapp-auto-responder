@@ -24,7 +24,7 @@ let statusNoteLength: i32 = 0;
 let statusLocalMinutes: i32 = -1;
 let activeLang: string = "es";
 
-const PLUGIN_VERSION: string = "3.3.0";
+const PLUGIN_VERSION: string = "3.3.1";
 const PRIMARY_NOTE_TITLE: string = "systempromt";
 const SECONDARY_NOTE_TITLE: string = "systemprompt";
 
@@ -942,14 +942,14 @@ function buildStatusUiResponse(): string {
 
   let headerBadge = tr("LISTO", "READY", "PRÊT");
   let headerColor = "green";
-  let overallBadgeText = tr("Todo listo y activo", "All set and active", "Prêt et actif");
+  let overallBadgeText = tr("Activo y listo", "Active & ready", "Actif et prêt");
   let overallColor = "green";
   let missingHint = "";
 
   if (paused) {
     headerBadge = tr("PAUSADO", "PAUSED", "EN PAUSE");
     headerColor = "orange";
-    overallBadgeText = tr("Auto-responder en pausa", "Auto-responder paused", "Répondeur en pause");
+    overallBadgeText = tr("Auto-responder pausado", "Auto-responder paused", "Répondeur en pause");
     overallColor = "orange";
     missingHint = tr(
       "El auto-respondedor está pausado. Pulsa Reanudar para activarlo.",
@@ -992,23 +992,24 @@ function buildStatusUiResponse(): string {
   }
 
   const notifBadgeText = statusListenerEnabled
-    ? tr("Notificaciones Android: Concedido", "Android Notifications: Granted", "Notifications Android : Accordé")
-    : tr("Notificaciones Android: Sin permiso", "Android Notifications: No permission", "Notifications Android : Refusé");
+    ? tr("Notificaciones: Concedido", "Notifications: Granted", "Notifications : Accordé")
+    : tr("Notificaciones: Sin permiso", "Notifications: Denied", "Notifications : Refusé");
   const notifColor = statusListenerEnabled ? "green" : "red";
 
   let thirdBadgeText = "";
   let thirdBadgeColor = "green";
+  const shortNoteTitle = truncateWithEllipsis(statusNoteTitle.length > 0 ? statusNoteTitle : PRIMARY_NOTE_TITLE, 12);
   if (isPresetMode) {
-    thirdBadgeText = tr("Modo: Mensaje predeterminado", "Mode: Preset message", "Mode : Message prédéfini");
+    thirdBadgeText = tr("Modo: Msj. predeterminado", "Mode: Preset message", "Mode : Message prédéfini");
     thirdBadgeColor = "blue";
   } else if (statusNoteFound && statusNoteLength > 0) {
-    thirdBadgeText = tr("Nota ", "Note ", "Note ") + statusNoteTitle + tr(": Lista (", ": Ready (", " : Prête (") + statusNoteLength.toString() + " chars)";
+    thirdBadgeText = tr("Nota ", "Note ", "Note ") + shortNoteTitle + tr(": Lista", ": Ready", " : Prête");
     thirdBadgeColor = "green";
   } else if (statusNoteFound) {
-    thirdBadgeText = tr("Nota ", "Note ", "Note ") + statusNoteTitle + tr(": Vacía", ": Empty", " : Vide");
+    thirdBadgeText = tr("Nota ", "Note ", "Note ") + shortNoteTitle + tr(": Vacía", ": Empty", " : Vide");
     thirdBadgeColor = "orange";
   } else {
-    thirdBadgeText = tr("Nota systempromt: No encontrada", "Note systempromt: Not found", "Note systempromt : Introuvable");
+    thirdBadgeText = tr("Nota systempromt: Falta", "Note systempromt: Missing", "Note systempromt : Absente");
     thirdBadgeColor = "orange";
   }
 
@@ -1087,7 +1088,7 @@ function buildConfigUiResponse(noticeText: string = ""): string {
   const scheduleDisplay = buildScheduleDescription(-1);
 
   const modeBadge = isPresetMode
-    ? tr("Modo actual: Mensaje predeterminado", "Current mode: Preset message", "Mode actuel : Message prédéfini")
+    ? tr("Modo: Msj. predeterminado", "Mode: Preset message", "Mode : Message prédéfini")
     : tr("Modo actual: Con IA", "Current mode: AI", "Mode actuel : Avec IA");
   const modeColor = isPresetMode ? "blue" : "green";
 
