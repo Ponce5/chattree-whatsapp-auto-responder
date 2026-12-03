@@ -10,7 +10,7 @@
 
 **Intelligent automatic replies for WhatsApp and WhatsApp Business powered by Chattree AI, your `systempromt` note, per-contact conversation memory, configurable schedules, natural language control, 3-language support (ES / EN / FR), and native Flutter UI cards.**
 
-[![Version](https://img.shields.io/badge/version-3.3.1-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases)
+[![Version](https://img.shields.io/badge/version-3.3.2-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases)
 [![Chattree Plugin](https://img.shields.io/badge/Chattree-Plugin%20WASM-0F172A?style=for-the-badge&logo=webassembly&logoColor=25D366)](https://chattree.chat)
 [![Android](https://img.shields.io/badge/Android-RemoteInput-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#architecture-and-flow)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
@@ -51,7 +51,7 @@
 4. Grant **Notification Access** permission when prompted by Chattree.
 
 ### Option 2: Manual Installation (`.chattree-plugin`)
-1. Download `com.autoreply.whatsapp-v3.3.1.chattree-plugin` from [Releases](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases/latest).
+1. Download `com.autoreply.whatsapp-v3.3.2.chattree-plugin` from [Releases](https://github.com/Ponce5/chattree-whatsapp-auto-responder/releases/latest).
 2. In **Chattree**, go to **Settings → Plugins → Import plugin** and select the downloaded file.
 
 ---

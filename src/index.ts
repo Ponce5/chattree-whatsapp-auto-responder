@@ -24,31 +24,39 @@ let statusNoteLength: i32 = 0;
 let statusLocalMinutes: i32 = -1;
 let activeLang: string = "es";
 
-const PLUGIN_VERSION: string = "3.3.1";
+const PLUGIN_VERSION: string = "3.3.2";
 const PRIMARY_NOTE_TITLE: string = "systempromt";
 const SECONDARY_NOTE_TITLE: string = "systemprompt";
 
 // ─── Helpers Robustos para JSON en AssemblyScript ──────────────────────────
 
 function escapeJson(value: string): string {
-  let out = "";
+  let parts: Array<string> | null = null;
+  let last = 0;
   for (let i = 0; i < value.length; i++) {
     const ch = value.charCodeAt(i);
-    if (ch == 34) { // '"'
-      out += '\\"';
-    } else if (ch == 92) { // '\\'
-      out += "\\\\";
-    } else if (ch == 10) { // '\n'
-      out += "\\n";
-    } else if (ch == 13) { // '\r'
-      out += "\\r";
-    } else if (ch == 9) { // '\t'
-      out += "\\t";
-    } else {
-      out += value.charAt(i);
+    let esc = "";
+    if (ch == 34) esc = '\\"';
+    else if (ch == 92) esc = "\\\\";
+    else if (ch == 10) esc = "\\n";
+    else if (ch == 13) esc = "\\r";
+    else if (ch == 9) esc = "\\t";
+    else if (ch == 8) esc = "\\b";
+    else if (ch == 12) esc = "\\f";
+    else if (ch < 32) {
+      const hex = ch.toString(16);
+      esc = "\\u00" + (hex.length < 2 ? "0" + hex : hex);
+    }
+    if (esc.length > 0) {
+      if (parts === null) parts = new Array<string>();
+      if (i > last) parts.push(value.substring(last, i));
+      parts.push(esc);
+      last = i + 1;
     }
   }
-  return out;
+  if (parts === null) return value;
+  if (last < value.length) parts.push(value.substring(last));
+  return parts.join("");
 }
 
 function hexCharToInt(code: i32): i32 {
@@ -60,37 +68,47 @@ function hexCharToInt(code: i32): i32 {
 
 function unescapeJson(raw: string): string {
   if (raw.indexOf("\\") == -1) return raw;
-  let out = "";
+  const parts = new Array<string>();
+  let last = 0;
   let i = 0;
   while (i < raw.length) {
     const ch = raw.charCodeAt(i);
     if (ch == 92 && i + 1 < raw.length) {
       const next = raw.charCodeAt(i + 1);
-      if (next == 34) { out += '"'; i += 2; continue; }
-      if (next == 92) { out += "\\"; i += 2; continue; }
-      if (next == 47) { out += "/"; i += 2; continue; }
-      if (next == 110) { out += "\n"; i += 2; continue; }
-      if (next == 114) { out += "\r"; i += 2; continue; }
-      if (next == 116) { out += "\t"; i += 2; continue; }
-      if (next == 98) { out += "\b"; i += 2; continue; }
-      if (next == 102) { out += "\f"; i += 2; continue; }
-      if (next == 117 && i + 5 < raw.length) {
+      let rep = "";
+      let skip = 2;
+      if (next == 34) rep = '"';
+      else if (next == 92) rep = "\\";
+      else if (next == 47) rep = "/";
+      else if (next == 110) rep = "\n";
+      else if (next == 114) rep = "\r";
+      else if (next == 116) rep = "\t";
+      else if (next == 98) rep = "\b";
+      else if (next == 102) rep = "\f";
+      else if (next == 117 && i + 5 < raw.length) {
         const h1 = hexCharToInt(raw.charCodeAt(i + 2));
         const h2 = hexCharToInt(raw.charCodeAt(i + 3));
         const h3 = hexCharToInt(raw.charCodeAt(i + 4));
         const h4 = hexCharToInt(raw.charCodeAt(i + 5));
         if (h1 >= 0 && h2 >= 0 && h3 >= 0 && h4 >= 0) {
           const codePoint = (h1 << 12) | (h2 << 8) | (h3 << 4) | h4;
-          out += String.fromCharCode(codePoint);
-          i += 6;
-          continue;
+          rep = String.fromCharCode(codePoint);
+          skip = 6;
         }
       }
+      if (rep.length > 0) {
+        if (i > last) parts.push(raw.substring(last, i));
+        parts.push(rep);
+        i += skip;
+        last = i;
+        continue;
+      }
     }
-    out += raw.charAt(i);
     i++;
   }
-  return out;
+  if (last == 0) return raw;
+  if (last < raw.length) parts.push(raw.substring(last));
+  return parts.join("");
 }
 
 function findJsonString(json: string, key: string, fromIndex: i32 = 0): string {
@@ -628,16 +646,8 @@ function buildContactKey(sender: string, logicalId: string): string {
 }
 
 function sanitizeHistoryLine(text: string): string {
-  let out = "";
-  for (let i = 0; i < text.length && out.length < 300; i++) {
-    const c = text.charCodeAt(i);
-    if (c == 10 || c == 13) {
-      out += " ";
-    } else {
-      out += text.charAt(i);
-    }
-  }
-  return out.trim();
+  const head = text.length > 300 ? text.substring(0, 300) : text;
+  return head.replaceAll("\r", " ").replaceAll("\n", " ").trim();
 }
 
 function loadContactHistory(contactKey: string): string {
@@ -816,10 +826,13 @@ function sendWhatsAppReplyText(replyText: string, isAi: bool): string {
 
 function invokeAiForReply(systemPromptText: string, sourceTitle: string, isRetry: bool = false): string {
   let cleanSystem = systemPromptText.trim();
+  if (cleanSystem.length > 3000) {
+    cleanSystem = cleanSystem.substring(0, 3000);
+  }
   if (cleanSystem.length == 0) {
     const cachedPrompt = parseStorageValue(HostApi.storage.get("cached_system_prompt")).trim();
     if (cachedPrompt.length > 0) {
-      cleanSystem = cachedPrompt;
+      cleanSystem = cachedPrompt.length > 3000 ? cachedPrompt.substring(0, 3000) : cachedPrompt;
       sourceTitle = parseStorageValue(HostApi.storage.get("cached_prompt_title")).trim();
       if (sourceTitle.length == 0) sourceTitle = PRIMARY_NOTE_TITLE + " (caché)";
     } else {
@@ -831,9 +844,6 @@ function invokeAiForReply(systemPromptText: string, sourceTitle: string, isRetry
     storageSetSafe("cached_prompt_title", sourceTitle);
   }
 
-  if (cleanSystem.length > 3000) {
-    cleanSystem = cleanSystem.substring(0, 3000);
-  }
   pendingSystemPrompt = cleanSystem;
   pendingPromptTitle = sourceTitle;
 
@@ -1702,7 +1712,10 @@ export function resume(resPtr: usize, resLen: usize): u64 {
   const op = currentAsyncOp;
   currentAsyncOp = "";
 
-  HostApi.log("[WhatsApp Auto-Responder] Resume op=" + op + " response=" + hostResponse);
+  const logPreview = hostResponse.length > 240
+    ? hostResponse.substring(0, 240) + "... (len=" + hostResponse.length.toString() + ")"
+    : hostResponse;
+  HostApi.log("[WhatsApp Auto-Responder] Resume op=" + op + " response=" + logPreview);
 
   // ── Resultado del Intérprete de Lenguaje Natural ────────────────────────
   if (op == "nl_interpret_cmd") {

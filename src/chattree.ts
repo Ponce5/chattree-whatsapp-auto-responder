@@ -147,15 +147,31 @@ export class Chattree {
 export class HostApi {
   // Core & Diagnostics
   static log(message: string): void {
-    let escaped = "";
-    for (let i = 0; i < message.length; i++) {
-      const ch = message.charCodeAt(i);
-      if (ch == 34) escaped += '\\"';
-      else if (ch == 92) escaped += "\\\\";
-      else if (ch == 10) escaped += "\\n";
-      else if (ch == 13) escaped += "\\r";
-      else if (ch == 9) escaped += "\\t";
-      else escaped += message.charAt(i);
+    const capped = message.length > 2048
+      ? message.substring(0, 2048) + "... [truncated]"
+      : message;
+    let parts: Array<string> | null = null;
+    let last = 0;
+    for (let i = 0; i < capped.length; i++) {
+      const ch = capped.charCodeAt(i);
+      let esc = "";
+      if (ch == 34) esc = '\\"';
+      else if (ch == 92) esc = "\\\\";
+      else if (ch == 10) esc = "\\n";
+      else if (ch == 13) esc = "\\r";
+      else if (ch == 9) esc = "\\t";
+      else if (ch < 32) esc = " ";
+      if (esc.length > 0) {
+        if (parts === null) parts = new Array<string>();
+        if (i > last) parts.push(capped.substring(last, i));
+        parts.push(esc);
+        last = i + 1;
+      }
+    }
+    let escaped = capped;
+    if (parts !== null) {
+      if (last < capped.length) parts.push(capped.substring(last));
+      escaped = parts.join("");
     }
     Chattree.callHost("core", "log", '{"message":"' + escaped + '"}');
   }

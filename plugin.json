@@ -2,7 +2,7 @@
   "$schema": "https://chattree.chat/schemas/plugin.manifest.v2.schema.json",
   "schemaVersion": 2,
   "id": "com.autoreply.whatsapp",
-  "version": "3.3.1",
+  "version": "3.3.2",
   "name": "WhatsApp Auto-Responder",
   "description": "Automatically reply to WhatsApp messages with AI ('systempromt' note) or a preset message, featuring configurable schedules, natural language commands, 3-language support (EN/ES/FR), and visual Flutter cards.",
   "author": "Chattree Developer",
@@ -42,15 +42,15 @@
     "quick-reply",
     "automation"
   ],
-  "changelog": "3.3.1: Adjusted status badge lengths on the Flutter card (Notifications, systempromt note, and Status) to prevent text truncation at the 30-character limit across all 3 languages (EN/ES/FR).",
+  "changelog": "3.3.2: Fixed WASM fuel exhaustion by replacing O(N^2) JSON/log string concatenation with linear chunked slicing, truncating Host API response previews in logs, clamping systempromt before caching, and raising fuelLimit headroom.",
   "runtime": "wasm",
   "entrypoint": "autoreply",
   "wasmPath": "plugin.wasm",
-  "wasmSha256": "4911249441ad0cfa60ebaeca42aaf835b94eec3b2285fb24c807757f1987f13b",
+  "wasmSha256": "9015f91cac881a2688ba93823ff4e09c6678cbf86baf966b2f12bbb5538cfc08",
   "runtimeApiVersion": "1.0.0",
   "maxMemoryPages": 64,
   "timeoutMs": 45000,
-  "fuelLimit": 50000000,
+  "fuelLimit": 150000000,
   "tools": [
     {
       "id": "com.autoreply.whatsapp.control",
